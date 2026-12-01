@@ -1,0 +1,38 @@
+{
+  "name": "globalboost-studio",
+  "version": "0.1.0",
+  "description": "A private AI studio for models you run yourself: chat, blind comparison, two-option writing, triggers and belief maps.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "globalboost-studio": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node scripts/mock-backend.mjs",
+    "test": "node --test",
+    "bundle": "node scripts/bundle.mjs",
+    "build:map": "node scripts/build-map.mjs",
+    "check": "node --test && node scripts/bundle.mjs"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "local-first",
+    "privacy",
+    "openai-compatible",
+    "ollama",
+    "llama.cpp"
+  ],
+  "devDependencies": {
+    "d3-geo": "^3.1.1",
+    "esbuild": "^0.28.0",
+    "i18n-iso-countries": "^7.14.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

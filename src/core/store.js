@@ -1,0 +1,141 @@
+// Everything the studio remembers lives in the browser's own storage on this device.
+// Nothing is sent anywhere. This module wraps that storage with defaults, change
+// notifications, and export and import.
+
+import { sanitizeImportedTriggers } from './triggers.js';
+
+export const DEMO_CONNECTION_ID = 'demo';
+export const EXPORT_FORMAT = 'globalboost-studio/1';
+
+/** Keys the studio stores, with the value each one starts from. */
+export function defaults() {
+  return {
+    connections: [
+      { id: DEMO_CONNECTION_ID, name: 'Demo model (simulated)', baseUrl: 'demo://local', apiKey: '', viaProxy: false },
+    ],
+    settings: { theme: 'auto', view: 'chat' },
+    chats: [],
+    chatPrefs: { connectionId: DEMO_CONNECTION_ID, model: 'demo-thorough', systemPrompt: '', temperature: 0.7, useTriggers: false, tokenView: false, activeChatId: null },
+    contenders: [],
+    arena: { rounds: [], reveal: false },
+    writer: { text: '', connectionId: DEMO_CONNECTION_ID, model: 'demo-thorough', mode: 'auto', temperature: 0.9, keepGoing: true },
+    triggers: [],
+    triggerPrefs: { allowScripts: false },
+    survey: { template: 'Does [country] have a coastline?', connectionId: DEMO_CONNECTION_ID, model: 'demo-brief', concurrency: 4, recordLean: false },
+    surveyRuns: [],
+  };
+}
+
+const KEYS = Object.keys(defaults());
+
+/**
+ * @param {Storage} storage localStorage, or anything with getItem, setItem and removeItem
+ * @param {string} [prefix] namespace for the stored keys
+ */
+export function createStore(storage, prefix = 'gbstudio:') {
+  const cache = new Map();
+  const listeners = new Map();
+  const base = defaults();
+
+  function get(key) {
+    if (cache.has(key)) return cache.get(key);
+    let value = structuredClone(base[key]);
+    try {
+      const raw = storage.getItem(prefix + key);
+      if (raw != null) {
+        const parsed = JSON.parse(raw);
+        // Merge plain objects with defaults so new settings appear after an upgrade.
+        value = isPlainObject(value) && isPlainObject(parsed) ? { ...value, ...parsed } : parsed;
+      }
+    } catch {
+      // Unreadable data falls back to the default rather than breaking the app.
+    }
+    cache.set(key, value);
+    return value;
+  }
+
+  function set(key, value) {
+    cache.set(key, value);
+    let saved = true;
+    try {
+      storage.setItem(prefix + key, JSON.stringify(value));
+    } catch {
+      saved = false; // Storage is full or blocked. The value still works for this session.
+    }
+    for (const listener of listeners.get(key) ?? []) listener(value);
+    return saved;
+  }
+
+  /** Change a value in place with a function, then save it. */
+  function update(key, change) {
+    const value = get(key);
+    const result = change(value);
+    return set(key, result === undefined ? value : result);
+  }
+
+  function subscribe(key, listener) {
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    listeners.get(key).add(listener);
+    return () => listeners.get(key).delete(listener);
+  }
+
+  /** Bundle everything into one object for a backup file. API keys are left out unless asked for. */
+  function exportAll({ includeKeys = false } = {}) {
+    const data = {};
+    for (const key of KEYS) data[key] = structuredClone(get(key));
+    if (!includeKeys) data.connections = data.connections.map((c) => ({ ...c, apiKey: '' }));
+    return { format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), includesKeys: includeKeys, data };
+  }
+
+  /** Load a backup file. Returns the list of keys that were restored. */
+  function importAll(file) {
+    if (file?.format !== EXPORT_FORMAT || !isPlainObject(file.data)) {
+      throw new Error('This file is not a GlobalBoost Studio backup.');
+    }
+    const restored = [];
+    for (const key of KEYS) {
+      if (!(key in file.data)) continue;
+      let value = file.data[key];
+      if (Array.isArray(base[key]) !== Array.isArray(value)) continue;
+      if (key === 'triggers') value = sanitizeImportedTriggers(value);
+      if (key === 'triggerPrefs') value = { ...value, allowScripts: false };
+      if (key === 'connections') value = keepDemoConnection(value);
+      set(key, value);
+      restored.push(key);
+    }
+    return restored;
+  }
+
+  /** Delete everything the studio has stored on this device. */
+  function eraseAll() {
+    for (const key of KEYS) {
+      try {
+        storage.removeItem(prefix + key);
+      } catch {
+        // Nothing to do if storage is unavailable.
+      }
+      cache.delete(key);
+      for (const listener of listeners.get(key) ?? []) listener(get(key));
+    }
+  }
+
+  return { get, set, update, subscribe, exportAll, importAll, eraseAll };
+}
+
+function keepDemoConnection(connections) {
+  const valid = connections.filter((c) => c && typeof c.id === 'string' && typeof c.baseUrl === 'string');
+  if (valid.some((c) => c.id === DEMO_CONNECTION_ID)) return valid;
+  return [...defaults().connections, ...valid];
+}
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** In-memory stand-in for localStorage, for tests and for browsers that block storage. */
+export function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => void map.set(key, String(value)),
+    removeItem: (key) => void map.delete(key),
+  };
+}
