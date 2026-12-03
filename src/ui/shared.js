@@ -67,10 +67,12 @@ export const findConnection = (app, id) => {
  * @param {{label?: string}} [options]
  */
 export function modelPicker(app, value, onChange, { label = 'Model' } = {}) {
-  const listId = 'models-' + Math.random().toString(36).slice(2);
+  const TYPE_A_NAME = '\u0000type';
   const state = { connectionId: findConnection(app, value.connectionId).id, model: value.model ?? '' };
   const status = h('span', { class: 'picker-status' });
-  const datalist = h('datalist', { id: listId });
+  let typing = false;
+
+  const emit = () => onChange({ ...state });
 
   const connectionSelect = h(
     'select',
@@ -79,17 +81,35 @@ export function modelPicker(app, value, onChange, { label = 'Model' } = {}) {
       onChange: () => {
         state.connectionId = connectionSelect.value;
         state.model = '';
-        modelInput.value = '';
+        typing = false;
         emit();
-        loadModels(true);
+        loadModels();
       },
     },
     app.store.get('connections').map((c) => h('option', { value: c.id, selected: c.id === state.connectionId }, c.name)),
   );
 
+  // A real dropdown always shows every model the server offers. The text box appears only
+  // when the server lists nothing, or when the person chooses to type a name.
+  const modelSelect = h('select', {
+    class: 'model-select',
+    'aria-label': label,
+    onChange: () => {
+      if (modelSelect.value === TYPE_A_NAME) {
+        typing = true;
+        show();
+        modelInput.focus();
+        modelInput.select();
+        return;
+      }
+      state.model = modelSelect.value;
+      emit();
+    },
+  });
+
   const modelInput = h('input', {
     type: 'text',
-    list: listId,
+    class: 'model-input',
     value: state.model,
     placeholder: 'model name',
     'aria-label': label,
@@ -101,30 +121,54 @@ export function modelPicker(app, value, onChange, { label = 'Model' } = {}) {
     },
   });
 
-  function emit() {
-    onChange({ ...state });
-  }
+  const backToList = h(
+    'button',
+    {
+      type: 'button',
+      class: 'quiet',
+      onClick: () => {
+        typing = false;
+        loadModels();
+      },
+    },
+    'Show the list',
+  );
 
-  async function loadModels(pickFirst) {
-    const connection = findConnection(app, state.connectionId);
-    status.textContent = '';
-    try {
-      const models = await app.models(connection);
-      fill(datalist, models.map((m) => h('option', { value: m })));
-      if (pickFirst && !state.model && models.length) {
-        state.model = models[0];
-        modelInput.value = models[0];
-        emit();
-      }
-      if (!models.length) status.textContent = 'No models listed. Type a model name.';
-    } catch {
-      fill(datalist);
-      status.textContent = 'Could not list models. Type a name, or check Connections.';
+  let listed = [];
+
+  function show() {
+    const useList = listed.length > 0 && !typing;
+    modelSelect.hidden = !useList;
+    modelInput.hidden = useList;
+    backToList.hidden = useList || !listed.length;
+    if (useList) {
+      const names = state.model && !listed.includes(state.model) ? [state.model, ...listed] : listed;
+      fill(modelSelect, names.map((m) => h('option', { value: m, selected: m === state.model }, m)), h('option', { value: TYPE_A_NAME }, 'Other (type a name)'));
+    } else {
+      modelInput.value = state.model;
     }
   }
 
-  loadModels(!state.model);
-  return h('div', { class: 'picker' }, connectionSelect, modelInput, datalist, status);
+  async function loadModels() {
+    const connection = findConnection(app, state.connectionId);
+    status.textContent = '';
+    try {
+      listed = await app.models(connection);
+      if (!state.model && listed.length) {
+        state.model = listed[0];
+        emit();
+      }
+      if (!listed.length) status.textContent = 'No models listed. Type a model name.';
+    } catch {
+      listed = [];
+      status.textContent = 'Could not list models. Type a name, or check Connections.';
+    }
+    show();
+  }
+
+  show();
+  loadModels();
+  return h('div', { class: 'picker' }, connectionSelect, modelSelect, modelInput, backToList, status);
 }
 
 /** Note shown wherever the demo model is selected, so nobody mistakes it for a real one. */
