@@ -2,6 +2,7 @@
 // Nothing is sent anywhere. This module wraps that storage with defaults, change
 // notifications, and export and import.
 
+import { cleanSettings, defaultChatSettings } from './chatfile.js';
 import { sanitizeImportedTriggers } from './triggers.js';
 
 export const DEMO_CONNECTION_ID = 'demo';
@@ -15,9 +16,12 @@ export function defaults() {
     ],
     settings: { theme: 'auto', view: 'chat' },
     chats: [],
-    chatPrefs: { connectionId: DEMO_CONNECTION_ID, model: 'demo-thorough', systemPrompt: '', temperature: 0.7, useTriggers: false, tokenView: false, activeChatId: null },
+    // Settings a new chat starts from, and which chat is open. Each chat keeps its own copy.
+    chatPrefs: { activeChatId: null, defaults: defaultChatSettings() },
     contenders: [],
-    arena: { rounds: [], reveal: false },
+    arena: { rounds: [], reveal: false, blind: true, systemPrompt: '', temperature: 0.7, topP: null, contextLength: null },
+    // How tools behave everywhere. Which tools a chat may use is part of that chat's settings.
+    toolPrefs: { engine: 'duckduckgo', searxngUrl: '', askBeforeSearch: false, askBeforeWrite: true },
     writer: { text: '', connectionId: DEMO_CONNECTION_ID, model: 'demo-thorough', mode: 'auto', temperature: 0.9, keepGoing: true },
     triggers: [],
     triggerPrefs: { allowScripts: false },
@@ -99,6 +103,9 @@ export function createStore(storage, prefix = 'gbstudio:') {
       if (Array.isArray(base[key]) !== Array.isArray(value)) continue;
       if (key === 'triggers') value = sanitizeImportedTriggers(value);
       if (key === 'triggerPrefs') value = { ...value, allowScripts: false };
+      if (key === 'chatPrefs') value = { activeChatId: null, defaults: withToolsOff(cleanSettings(value?.defaults)) };
+      if (key === 'chats') value = value.filter((chat) => chat && Array.isArray(chat.messages)).map((chat) => ({ ...chat, settings: withToolsOff(cleanSettings(chat.settings)) }));
+      if (key === 'toolPrefs') value = { ...base.toolPrefs, engine: value?.engine === 'searxng' ? 'searxng' : 'duckduckgo', searxngUrl: typeof value?.searxngUrl === 'string' ? value.searxngUrl : '', askBeforeSearch: Boolean(value?.askBeforeSearch), askBeforeWrite: true };
       if (key === 'connections') value = keepDemoConnection(value);
       set(key, value);
       restored.push(key);
@@ -121,6 +128,9 @@ export function createStore(storage, prefix = 'gbstudio:') {
 
   return { get, set, update, subscribe, exportAll, importAll, eraseAll };
 }
+
+/** A restored backup never arrives with tools already switched on. */
+const withToolsOff = (settings) => ({ ...settings, tools: { search: false, files: false, shell: false } });
 
 function keepDemoConnection(connections) {
   const valid = connections.filter((c) => c && typeof c.id === 'string' && typeof c.baseUrl === 'string');

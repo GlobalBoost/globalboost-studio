@@ -168,7 +168,67 @@ export function modelPicker(app, value, onChange, { label = 'Model' } = {}) {
 
   show();
   loadModels();
-  return h('div', { class: 'picker' }, connectionSelect, modelSelect, modelInput, backToList, status);
+  const root = h('div', { class: 'picker' }, connectionSelect, modelSelect, modelInput, backToList, status);
+  // When a model is downloaded or a connection changes, refresh. Pickers that have left the
+  // screen stop listening.
+  const off = app.on('models-changed', () => (root.isConnected ? loadModels() : off()));
+  return root;
+}
+
+/** Context lengths offered in the settings. null leaves the choice to the server. */
+export const CONTEXT_CHOICES = [null, 2048, 4096, 8192, 16384, 32768, 65536, 131072];
+
+/**
+ * The three generation settings shown wherever a model is used: temperature, top-p and
+ * context length. Calls onChange with only the value that changed.
+ * @param {{temperature: number, topP: number|null, contextLength: number|null}} values
+ */
+export function samplingControls(values, onChange) {
+  const temperature = h('input', {
+    type: 'number',
+    min: '0',
+    max: '2',
+    step: '0.1',
+    value: values.temperature,
+    title: 'Lower is steadier, higher is more varied',
+    onChange: () => {
+      const value = Math.min(2, Math.max(0, Number(temperature.value)));
+      temperature.value = Number.isFinite(value) ? value : 0.7;
+      onChange({ temperature: Number(temperature.value) });
+    },
+  });
+  const topP = h('input', {
+    type: 'number',
+    min: '0',
+    max: '1',
+    step: '0.05',
+    value: values.topP ?? '',
+    placeholder: 'auto',
+    title: 'Limits word choices to the most likely share. Leave empty for the server default.',
+    onChange: () => {
+      const blank = topP.value.trim() === '';
+      const value = Math.min(1, Math.max(0, Number(topP.value)));
+      if (!blank) topP.value = Number.isFinite(value) ? value : '';
+      onChange({ topP: blank || !Number.isFinite(value) ? null : value });
+    },
+  });
+  const context = h(
+    'select',
+    {
+      title: 'How much text the model can take in at once, in tokens',
+      onChange: () => onChange({ contextLength: context.value ? Number(context.value) : null }),
+    },
+    [...new Set([...CONTEXT_CHOICES, values.contextLength ?? null])]
+      .sort((a, b) => (a ?? 0) - (b ?? 0))
+      .map((size) => h('option', { value: size ?? '', selected: size === (values.contextLength ?? null) }, size ? `${size.toLocaleString('en-US')} tokens` : 'Server default')),
+  );
+  return h(
+    'div',
+    { class: 'dials' },
+    h('label', null, h('span', null, 'Temperature'), temperature),
+    h('label', null, h('span', null, 'Top-p'), topP),
+    h('label', null, h('span', null, 'Context length'), context),
+  );
 }
 
 /** Note shown wherever the demo model is selected, so nobody mistakes it for a real one. */

@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 // Local server for GlobalBoost Studio. Uses only what ships with Node, so there is nothing
-// to install. It does two jobs:
+// to install. It does three jobs:
 //
 //   1. Serves the app's own files on your machine.
 //   2. Optionally relays requests to a model server that refuses direct calls from a
-//      browser (the "CORS" restriction). The relay only answers the studio page itself.
+//      browser (the "CORS" restriction).
+//   3. Carries out tools a model asks for, when you have switched them on in the app:
+//      web search, reading and writing files in one workspace folder, and, only if this
+//      server was started with --allow-shell, running commands in that folder.
 //
-// Usage: node server.mjs [--port 8787] [--host 127.0.0.1] [--no-proxy]
+// The relay and the tools answer only the studio page on this machine.
+//
+// Usage: node server.mjs [--port 8787] [--host 127.0.0.1] [--workspace <folder>]
+//                        [--no-proxy] [--no-search] [--no-files] [--allow-shell]
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SearchError, webSearch } from './server/search.mjs';
+import { WorkspaceError, listFiles, readTextFile, runCommand, writeTextFile } from './server/workspace.mjs';
 import { VERSION } from './src/core/version.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -134,36 +142,133 @@ function relay(req, res, rest, search, token) {
   req.pipe(upstream);
 }
 
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+function readJsonBody(req) {
+  return new Promise((resolveBody, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new WorkspaceError('The request is too large.'));
+        req.destroy();
+      } else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        resolveBody(parsed && typeof parsed === 'object' ? parsed : {});
+      } catch {
+        reject(new WorkspaceError('The request was not valid JSON.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+/** Carry out one tool request from the studio page. */
+async function handleTool(req, res, name, config) {
+  if (!isOwnPage(req) || !tokenMatches(req.headers['x-studio-token'], config.token)) {
+    return sendJson(res, 403, { error: { message: 'Tools only answer the studio page on this machine.' } });
+  }
+  if (req.method !== 'POST') return sendJson(res, 405, { error: { message: 'Method not allowed.' } });
+  const enabled = { search: config.search, files: config.files, shell: config.shell }[name];
+  if (enabled === undefined) return sendJson(res, 404, { error: { message: 'There is no such tool.' } });
+  if (!enabled) {
+    const how = name === 'shell' ? 'Commands are off. To allow them, restart the server with --allow-shell.' : 'This tool was switched off when the server was started.';
+    return sendJson(res, 403, { error: { message: how } });
+  }
+
+  try {
+    const body = await readJsonBody(req);
+    if (name === 'search') {
+      return sendJson(res, 200, await webSearch({ query: body.query, engine: body.engine, searxngUrl: body.searxngUrl, count: body.count, userAgent: config.searchUserAgent, fetchImpl: config.fetchImpl }));
+    }
+    if (name === 'files') {
+      if (body.op === 'list') return sendJson(res, 200, await listFiles(config.workspace, body.path));
+      if (body.op === 'read') return sendJson(res, 200, await readTextFile(config.workspace, body.path));
+      if (body.op === 'write') return sendJson(res, 200, await writeTextFile(config.workspace, body.path, body.content));
+      return sendJson(res, 400, { error: { message: 'Unknown file operation.' } });
+    }
+    const stop = new AbortController();
+    res.on('close', () => !res.writableEnded && stop.abort());
+    return sendJson(res, 200, await runCommand(config.workspace, body.command, { signal: stop.signal }));
+  } catch (error) {
+    if (res.headersSent || res.destroyed) return;
+    const expected = error instanceof WorkspaceError || error instanceof SearchError;
+    sendJson(res, expected ? 400 : 500, { error: { message: expected ? error.message : `The tool failed: ${error.message}` } });
+  }
+}
+
 /**
  * Create the server without starting it.
- * @param {{proxy?: boolean}} [options]
+ * @param {object} [options]
+ * @param {boolean} [options.proxy] offer the relay
+ * @param {boolean} [options.search] offer web search
+ * @param {boolean} [options.files] offer reading and writing files in the workspace
+ * @param {boolean} [options.shell] offer running commands in the workspace (off unless asked for)
+ * @param {string} [options.workspace] the folder file tools and commands are confined to
+ * @param {string} [options.searchUserAgent]
+ * @param {typeof fetch} [options.fetchImpl] replace fetch for searches, for tests
  */
-export function createStudioServer({ proxy = true } = {}) {
+export function createStudioServer({ proxy = true, search = true, files = true, shell = false, workspace = join(ROOT, 'workspace'), searchUserAgent, fetchImpl } = {}) {
   const token = randomBytes(24).toString('hex');
+  const config = { token, search, files, shell, workspace: resolve(workspace), searchUserAgent, fetchImpl };
+  const needsToken = proxy || search || files || shell;
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://local');
 
     if (url.pathname === '/studio-server.json') {
       if (!isOwnPage(req)) return sendJson(res, 200, { name: 'globalboost-studio', version: VERSION, proxy: false });
-      return sendJson(res, 200, { name: 'globalboost-studio', version: VERSION, proxy, token: proxy ? token : undefined });
+      return sendJson(res, 200, {
+        name: 'globalboost-studio',
+        version: VERSION,
+        proxy,
+        tools: { search, files, shell },
+        workspace: files || shell ? config.workspace : undefined,
+        token: needsToken ? token : undefined,
+      });
     }
     if (url.pathname === '/proxy' || url.pathname.startsWith('/proxy/')) {
       if (!proxy) return sendJson(res, 404, { error: { message: 'The relay is switched off.' } });
       return relay(req, res, url.pathname.slice('/proxy'.length), url.search, token);
     }
+    if (url.pathname.startsWith('/tools/')) return handleTool(req, res, url.pathname.slice('/tools/'.length), config);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     serveFile(req, res, url.pathname);
   });
-  return { server, token };
+  return { server, token, workspace: config.workspace };
 }
 
+const USAGE = `Usage: node server.mjs [options]
+
+  --port <number>       port to listen on (default 8787)
+  --host <address>      address to listen on (default 127.0.0.1, this machine only)
+  --workspace <folder>  folder the file tools and commands are confined to (default ./workspace)
+  --no-proxy            do not relay requests to model servers
+  --no-search           do not offer web search
+  --no-files            do not offer file reading and writing
+  --allow-shell         let a model run commands in the workspace, each one after your OK
+  --search-agent <text> User-Agent sent with DuckDuckGo and SearxNG searches`;
+
 function parseArgs(argv) {
-  const options = { port: Number(process.env.PORT) || 8787, host: '127.0.0.1', proxy: true, help: false };
+  const options = { port: Number(process.env.PORT) || 8787, host: '127.0.0.1', proxy: true, search: true, files: true, shell: false, help: false };
+  const value = (i, name) => {
+    if (argv[i] === undefined || argv[i].startsWith('--')) throw new Error(`${name} needs a value.`);
+    return argv[i];
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--port' || arg === '-p') options.port = Number(argv[++i]);
-    else if (arg === '--host') options.host = argv[++i];
+    if (arg === '--port' || arg === '-p') options.port = Number(value(++i, arg));
+    else if (arg === '--host') options.host = value(++i, arg);
+    else if (arg === '--workspace') options.workspace = value(++i, arg);
+    else if (arg === '--search-agent') options.searchUserAgent = value(++i, arg);
     else if (arg === '--no-proxy') options.proxy = false;
+    else if (arg === '--no-search') options.search = false;
+    else if (arg === '--no-files') options.files = false;
+    else if (arg === '--allow-shell') options.shell = true;
     else if (arg === '--help' || arg === '-h') options.help = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
@@ -181,10 +286,10 @@ if (isMain) {
     process.exit(1);
   }
   if (options.help) {
-    console.log('Usage: node server.mjs [--port 8787] [--host 127.0.0.1] [--no-proxy]');
+    console.log(USAGE);
     process.exit(0);
   }
-  const { server } = createStudioServer(options);
+  const { server, workspace } = createStudioServer(options);
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') console.error(`Port ${options.port} is already in use. Try another one: node server.mjs --port ${options.port + 1}`);
     else console.error(error.message);
@@ -195,6 +300,8 @@ if (isMain) {
     const shown = options.host === '127.0.0.1' ? 'localhost' : options.host;
     console.log(`GlobalBoost Studio is running at http://${shown}:${port}`);
     console.log('Press Ctrl+C to stop.');
+    if (options.files || options.shell) console.log(`Workspace folder for file tools: ${workspace}`);
+    if (options.shell) console.log('Commands are allowed (--allow-shell). A model can ask to run commands in the workspace. The app asks you before each one.');
     if (!LOOPBACK_ADDRESSES.has(options.host) && options.host !== 'localhost') {
       console.log('Note: the studio is reachable from other devices on your network. The relay still only answers this machine.');
     }

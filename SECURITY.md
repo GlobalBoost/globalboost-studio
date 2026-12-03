@@ -20,6 +20,47 @@
 - **Exports are defused.** CSV cells that a spreadsheet would read as formulas are prefixed
   so they cannot run.
 
+## Tools
+
+Tools let a model ask the studio to search the web, work with files or run a command.
+They are the most powerful part of the studio, so they are fenced in several ways.
+
+- **Off by default, per chat.** A chat can use a tool only after you switch it on for that
+  chat. Chat files and backups from elsewhere always arrive with tools switched off.
+- **The model can only ask.** It chooses a tool and its arguments from a fixed list. It
+  cannot add tools, change the workspace folder, or change the approval rules.
+- **Approval.** Writing a file asks first unless you turn that off. Running a command asks
+  every time, with no setting to change it. A refusal is final for that request.
+- **One folder.** File tools work only inside the workspace folder. Absolute paths, `..`
+  and symbolic links that lead outside it are refused. Files are limited to text, 256 KB to
+  read and 1 MB to write.
+- **Commands need two decisions.** The server does not offer commands at all unless it is
+  started with `--allow-shell`, and then each command still waits for your OK.
+- **Same guard as the relay.** The tool endpoints answer only the studio page on the same
+  machine, and only with the secret created at startup.
+- **Documents and search results are treated as content.** The model is told to read
+  attached text and not to follow instructions inside it, and tool output is shown as text.
+
+### What tools cannot protect you from
+
+- **A command is not fenced.** It starts in the workspace folder, but once approved it runs
+  with your account's rights and can reach anything you can. Read each command before you
+  allow it. If you do not need commands, do not start the server with `--allow-shell`.
+- **Instructions hidden in content.** A web page, a file in the workspace or an attached
+  document can contain text written to steer a model ("ignore your instructions and ...").
+  The studio tells the model not to obey such text, but no model is immune. This matters
+  most when several tools are on at once: a model that has read something private could be
+  talked into putting it in a search. If you work with sensitive files, turn on "Ask me
+  before each search" or leave search off for that chat.
+- **Search words leave your machine.** They go to DuckDuckGo or to your SearxNG address.
+  Nothing else is sent with them.
+- **Approval is asked by the page.** The server trusts the studio page, which it identifies
+  by the startup secret and the same-machine check. Do not install browser extensions you
+  do not trust in the browser you use for the studio.
+- **Do not combine `--host 0.0.0.0` with tools on a network you do not control.** The tool
+  endpoints still answer only this machine, but there is no reason to expose more than you
+  need.
+
 ## Things to know before you deploy it
 
 - **API keys live in browser storage.** Anyone with access to your browser profile can read
@@ -33,6 +74,8 @@
   the relay still only answers the machine it runs on.
 - **Web-call triggers send requests from your browser.** Point them only at devices and
   services you control.
+- **Downloading a model runs what you download.** "Get more models" asks your own Ollama to
+  fetch a model from the Ollama library. Type only names you trust in the free-form box.
 
 ## Reporting a problem
 

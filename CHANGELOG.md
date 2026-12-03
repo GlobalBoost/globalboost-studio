@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.2.0
+
+Tools, documents and a much easier start. Chats and settings from 0.1 carry over.
+
+**Tools and web search**
+
+- A model can search the web, list, read and write text files in one workspace folder, and
+  run commands, when you switch those on for a chat. Needs the local server and a model
+  that supports tool calling
+- Web search through DuckDuckGo with no setup, or through your own SearxNG address
+- Writing a file asks first by default. Every command asks, always. Commands are available
+  only when the server is started with `--allow-shell`
+- Replies show each step the model took, with the pages a search found
+- New server options: `--workspace`, `--allow-shell`, `--no-search`, `--no-files`,
+  `--search-agent`
+
+**Documents**
+
+- Attach or drop a PDF or text file in Chat and ask about it. Nothing is uploaded
+- Short documents are sent whole. Long ones are searched for the passages that match the
+  question
+- Each answer shows exactly which text the model was given, with page numbers
+- A PDF text reader written for this project, with no dependencies
+
+**Models and connections**
+
+- Connections finds model servers running on your computer and adds one with a click
+- Installed models are listed with their sizes
+- Ollama: suggested models with one-click download and progress, or a copied
+  `ollama pull` command. Model menus update by themselves when a download finishes
+- Optional use of Ollama's own API, which makes context length and word-by-word confidence
+  work with Ollama
+- The model menu is now a real list of every installed model. In 0.1 it could look as if
+  only one model was available
+
+**Chat**
+
+- Instructions, temperature, top-p and context length are kept per chat, with the three
+  dials always in view
+- A status line says what the model is doing, and each reply shows tokens and speed
+- Save a chat as a file with every message, the model name and all settings, and load it
+  again
+- Esc stops a reply
+
+**Compare**
+
+- Shared instructions, temperature, top-p and context length for every contender
+- Pick with the A, B, C keys
+- Pick-rate bars on the scoreboard, and an option to compare with names shown
+
+**Everywhere**
+
+- A list of keyboard shortcuts on the `?` key and in the side rail, and Alt+1 to 6 to
+  switch tools
+- The theme choice is applied before the page draws, so there is no flash on load
+
 ## 0.1.0
 
 First release.

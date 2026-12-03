@@ -15,7 +15,7 @@ const STARTERS = [
 ];
 
 export function mountTriggers(app, root) {
-  const { store } = app;
+  const { store, api } = app;
   const triggers = store.get('triggers');
   let prefs = store.get('triggerPrefs');
   const save = () => store.set('triggers', triggers);
@@ -169,6 +169,58 @@ export function mountTriggers(app, root) {
     );
   }
 
+  /** Settings for the tools a model can call. Which chats may use them is set in Chat. */
+  function toolsPanel() {
+    const offered = api.serverTools();
+    let toolPrefs = store.get('toolPrefs');
+    const setPrefs = (change) => {
+      toolPrefs = { ...toolPrefs, ...change };
+      store.set('toolPrefs', toolPrefs);
+    };
+    const state = (on, offText) => h('span', { class: on ? 'ok' : 'field-hint' }, on ? 'Available' : offText);
+    const noServer = 'Needs the local studio server';
+    const searxng = h('input', { type: 'url', value: toolPrefs.searxngUrl, placeholder: 'http://localhost:8888', spellcheck: 'false', onChange: (e) => setPrefs({ searxngUrl: e.target.value.trim() }) });
+    return h(
+      'section',
+      { class: 'tools-panel' },
+      h('h2', { class: 'section-title' }, 'Tools'),
+      h('p', { class: 'lede' }, 'Tools let a model that supports tool calling do something in the middle of a chat and carry on with the result. Switch them on for a chat under "Instructions, tools and more" in Chat. The local studio server does the work, so tools are not available in the single-file version.'),
+      h(
+        'fieldset',
+        { class: 'trigger' },
+        h('legend', null, 'Search the web'),
+        h('p', null, state(offered?.search, offered ? 'Switched off when the server was started' : noServer)),
+        h(
+          'div',
+          { class: 'trigger-grid' },
+          field(
+            'Search engine',
+            h('select', { onChange: (e) => setPrefs({ engine: e.target.value }) }, h('option', { value: 'duckduckgo', selected: toolPrefs.engine !== 'searxng' }, 'DuckDuckGo'), h('option', { value: 'searxng', selected: toolPrefs.engine === 'searxng' }, 'SearxNG (your own server)')),
+            'DuckDuckGo needs no setup but may turn away automated searches now and then. SearxNG is a search engine you host yourself: dependable, and your search words stay on your own server.',
+          ),
+          field('SearxNG address', searxng, 'Only used with SearxNG. Its settings must allow the "json" format.'),
+        ),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: toolPrefs.askBeforeSearch, onChange: (e) => setPrefs({ askBeforeSearch: e.target.checked }) }), h('span', null, 'Ask me before each search')),
+        h('p', { class: 'field-hint' }, 'Search words leave your computer and go to the search engine. Nothing else is sent. Ask first if you chat about private documents, since a model could put their content into a search.'),
+      ),
+      h(
+        'fieldset',
+        { class: 'trigger' },
+        h('legend', null, 'Files in the workspace folder'),
+        h('p', null, state(offered?.files, offered ? 'Switched off when the server was started' : noServer), offered?.workspace ? h('span', { class: 'field-hint' }, ` Folder: ${offered.workspace}`) : null),
+        h('p', { class: 'field-hint' }, 'The model can list, read and write text files inside this one folder and nowhere else. Choose another folder by starting the server with --workspace followed by the folder.'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: toolPrefs.askBeforeWrite, onChange: (e) => setPrefs({ askBeforeWrite: e.target.checked }) }), h('span', null, 'Ask me before a file is written')),
+      ),
+      h(
+        'fieldset',
+        { class: 'trigger' },
+        h('legend', null, 'Commands'),
+        h('p', null, state(offered?.shell, offered ? 'Off. Start the server with --allow-shell to allow it' : noServer)),
+        h('p', { class: 'field-hint' }, 'When allowed, the model can ask to run a command in the workspace folder. Every command is shown to you first and runs only after you allow it. That check cannot be switched off. A command can do anything you could do in a terminal, so allow only what you understand.'),
+      ),
+    );
+  }
+
   function add(partial) {
     const trigger = createTrigger(partial);
     trigger.slug = uniqueSlug(trigger.name, triggers, trigger.id);
@@ -195,6 +247,7 @@ export function mountTriggers(app, root) {
         h('p', { class: 'lede' }, 'Triggers run in Chat once you tick "Let the model set off my triggers" under Options there. The model can only choose among the triggers on this page. It cannot write its own actions.'),
         h('p', { class: 'examples' }, 'Start from an example: ', STARTERS.map((starter) => h('button', { type: 'button', class: 'chip', onClick: () => add(structuredClone(starter)) }, starter.name))),
         list,
+        toolsPanel(),
         h(
           'details',
           { class: 'options' },

@@ -41,7 +41,47 @@ const REPLIES = {
   ],
 };
 
-/** Build the demo reply for a chat request. */
+/**
+ * Decide whether the demo should ask for a tool. It recognizes a few plain phrasings, such
+ * as "search for ..." or "read file ...", so the tool screens can be tried without a model.
+ */
+function demoToolCall(user, toolNames) {
+  const text = user.trim();
+  const patterns = [
+    ['web_search', /^(?:please\s+)?(?:search(?:\s+the\s+web)?(?:\s+for)?|look\s+up)\s+(.+)/is, (m) => ({ query: m[1].trim().replace(/[.?!]+$/, '') })],
+    ['list_files', /^(?:please\s+)?(?:list|show)(?:\s+the|\s+my)?\s+files\b/i, () => ({})],
+    ['read_file', /^(?:please\s+)?read(?:\s+the)?\s+file\s+(\S+)/i, (m) => ({ path: m[1].replace(/[.?!,]+$/, '') })],
+    ['write_file', /^(?:please\s+)?write(?:\s+the)?\s+file\s+(\S+?):?\s+(?:with\s+)?([\s\S]+)/i, (m) => ({ path: m[1], content: m[2].trim() })],
+    ['run_command', /^(?:please\s+)?run(?:\s+the\s+command)?:?\s+(.+)/is, (m) => ({ command: m[1].trim() })],
+  ];
+  for (const [name, pattern, build] of patterns) {
+    const match = toolNames.has(name) ? pattern.exec(text) : null;
+    if (match) return { id: `demo_${hashString(text).toString(36)}`, name, arguments: JSON.stringify(build(match)) };
+  }
+  return null;
+}
+
+/**
+ * Build the demo's turn for a chat request: text, and possibly a request to use a tool.
+ * @param {{model: string, messages: object[], tools?: object[]}} request
+ * @returns {{text: string, toolCalls: {id: string, name: string, arguments: string}[]}}
+ */
+export function demoChatTurn({ model, messages, tools }) {
+  const last = messages[messages.length - 1];
+  if (last?.role === 'tool') {
+    const result = String(last.content ?? '');
+    return {
+      text: `The ${last.name ?? 'tool'} tool answered. As the demo I cannot reason about it, so here is the start of what came back:\n\n> ${truncate(result, 400)}\n\nA real model would now use this to write its answer.`,
+      toolCalls: [],
+    };
+  }
+  const toolNames = new Set((tools ?? []).map((tool) => tool.function?.name).filter(Boolean));
+  const call = toolNames.size && last?.role === 'user' ? demoToolCall(String(last.content ?? ''), toolNames) : null;
+  if (call) return { text: '', toolCalls: [call] };
+  return { text: demoChatText({ model, messages }), toolCalls: [] };
+}
+
+/** Build the demo reply text for a chat request. */
 export function demoChatText({ model, messages }) {
   const system = systemText(messages);
   const user = lastUserText(messages);
@@ -50,6 +90,13 @@ export function demoChatText({ model, messages }) {
   if (/\byes or no\b/i.test(system)) {
     const roll = hashString(`${model}|${user}`) % 100;
     return roll < 46 ? 'Yes' : roll < 92 ? 'No' : 'It depends.';
+  }
+
+  if (user.includes('<documents>')) {
+    const question = /Question: ([\s\S]*)$/.exec(user)?.[1]?.trim() ?? '';
+    const passages = (user.match(/^\[\d+\] /gm) ?? []).length;
+    const first = /<documents>\n\[1\] ([^\n]*)\n([\s\S]{0,220})/.exec(user);
+    return `Demo reply about your document. I received ${passages} ${passages === 1 ? 'passage' : 'passages'} and the question "${truncate(question, 80)}". I am sample text and cannot read, but a real model would answer from the material, which begins: "${truncate(first?.[2] ?? '', 160)}" [1]`;
   }
 
   const variants = REPLIES[model] ?? REPLIES['demo-thorough'];

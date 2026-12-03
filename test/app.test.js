@@ -388,7 +388,7 @@ test('server: the relay answers only the studio page on this machine', async (t)
 });
 
 test('server: the relay can be switched off', async (t) => {
-  const { server } = createStudioServer({ proxy: false });
+  const { server } = createStudioServer({ proxy: false, search: false, files: false });
   const port = await listen(server);
   t.after(() => close(server));
   const host = `localhost:${port}`;

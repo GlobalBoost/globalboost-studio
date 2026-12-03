@@ -39,6 +39,7 @@ const html = `<!doctype html>
 ${description}
 <title>GlobalBoost Studio</title>
 ${icon}
+<script>try{var saved=JSON.parse(localStorage.getItem('gbstudio:settings')||'{}').theme;if(saved==='light'||saved==='dark')document.documentElement.dataset.theme=saved}catch(e){}</script>
 <style>
 ${styles}
 </style>

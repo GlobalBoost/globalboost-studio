@@ -6,7 +6,7 @@ import { MAX_CONTENDERS, createRound, letterFor, pickByLetter, standings, transc
 import { DEMO_CONNECTION_ID } from '../core/store.js';
 import { isAbort, uid } from '../core/util.js';
 import { fill, h } from './dom.js';
-import { downloadFile, errorNote, field, findConnection, markdown, modelPicker, plainError } from './shared.js';
+import { downloadFile, errorNote, field, findConnection, markdown, modelPicker, plainError, samplingControls } from './shared.js';
 
 const starterContenders = () => [
   { id: uid(), name: 'Brief', connectionId: DEMO_CONNECTION_ID, model: 'demo-brief', systemPrompt: '', temperature: 0.7 },
@@ -32,6 +32,8 @@ export function mountCompare(app, root) {
   };
   const nameOf = (id) => contenders.find((c) => c.id === id)?.name ?? 'Removed contender';
   const openRound = () => arena.rounds.find((round) => !round.winner) ?? null;
+  /** Are names and scores on show? Always when not blind, otherwise only after a reveal. */
+  const shown = () => !arena.blind || arena.reveal;
 
   // ----- contenders -----
   const setup = h('div', { class: 'contenders' });
@@ -40,6 +42,43 @@ export function mountCompare(app, root) {
     const locked = arena.rounds.length > 0;
     fill(
       setup,
+      h(
+        'fieldset',
+        { class: 'shared-settings' },
+        h('legend', null, 'Shared by every contender'),
+        field(
+          'Instructions',
+          h('textarea', {
+            rows: 2,
+            value: arena.systemPrompt,
+            placeholder: 'Optional system prompt that every contender receives.',
+            onChange: (e) => {
+              arena.systemPrompt = e.target.value;
+              saveArena();
+            },
+          }),
+        ),
+        samplingControls(arena, (change) => {
+          Object.assign(arena, change);
+          saveArena();
+        }),
+        h(
+          'label',
+          { class: 'check' },
+          h('input', {
+            type: 'checkbox',
+            checked: arena.blind,
+            onChange: (e) => {
+              arena.blind = e.target.checked;
+              saveArena();
+              renderBoard();
+              renderRounds();
+            },
+          }),
+          h('span', null, 'Keep names and scores hidden until I reveal them'),
+        ),
+        h('p', { class: 'field-hint' }, 'Hidden is the fair way to compare. Untick it to watch a running leaderboard instead.'),
+      ),
       locked ? h('p', { class: 'field-hint' }, 'The lineup is locked while a session is running. Start a new session to change it.') : null,
       contenders.map((contender, index) =>
         h(
@@ -67,27 +106,13 @@ export function mountCompare(app, root) {
             }),
           ),
           field(
-            'Instructions',
+            'Extra instructions for this contender only',
             h('textarea', {
               rows: 2,
               value: contender.systemPrompt,
-              placeholder: 'Optional system prompt. Give two contenders the same model and different instructions to test prompts.',
+              placeholder: 'Optional. Give two contenders the same model and different instructions here to test prompts.',
               onChange: (e) => {
                 contender.systemPrompt = e.target.value;
-                saveContenders();
-              },
-            }),
-          ),
-          field(
-            'Temperature',
-            h('input', {
-              type: 'number',
-              min: '0',
-              max: '2',
-              step: '0.1',
-              value: contender.temperature,
-              onChange: (e) => {
-                contender.temperature = Number(e.target.value);
                 saveContenders();
               },
             }),
@@ -142,7 +167,7 @@ export function mountCompare(app, root) {
     return h(
       'article',
       { class: ['take', won && 'won', decided && !won && 'lost', state === 'writing' && 'writing'] },
-      h('header', null, h('span', { class: 'letter', 'aria-label': `Reply ${letter}` }, letter), arena.reveal && decided ? h('span', { class: 'who' }, nameOf(id)) : null, won ? h('span', { class: 'badge' }, 'Your pick') : null),
+      h('header', null, h('span', { class: 'letter', 'aria-label': `Reply ${letter}` }, letter), shown() && decided ? h('span', { class: 'who' }, nameOf(id)) : null, won ? h('span', { class: 'badge' }, 'Your pick') : null),
       error ? errorNote(error) : text ? markdown(text) : h('p', { class: 'waiting' }, 'Waiting for the first words'),
       canPick ? h('button', { type: 'button', class: 'primary', onClick: () => pick(round, letter) }, `Pick ${letter}`) : null,
     );
@@ -178,7 +203,7 @@ export function mountCompare(app, root) {
                 h('div', { class: 'takes', style: { '--count': takes.length } }, takes),
                 live?.round === round
                   ? null
-                  : h('p', { class: 'field-hint' }, 'Pick a reply to continue. ', h('button', { type: 'button', class: 'link', onClick: () => discard(round) }, 'Skip this round')),
+                  : h('p', { class: 'field-hint' }, 'Pick a reply to continue, with the buttons or by pressing its letter on the keyboard. ', h('button', { type: 'button', class: 'link', onClick: () => discard(round) }, 'Skip this round')),
               ],
           h('span', { class: 'round-number' }, `Round ${number + 1}`),
         );
@@ -211,16 +236,13 @@ export function mountCompare(app, root) {
 
     await Promise.all(
       ready.map(async (contender) => {
-        const messages = [
-          ...(contender.systemPrompt.trim() ? [{ role: 'system', content: contender.systemPrompt.trim() }] : []),
-          ...history,
-          { role: 'user', content: prompt },
-        ];
+        const system = [arena.systemPrompt, contender.systemPrompt].map((text) => (text ?? '').trim()).filter(Boolean).join('\n\n');
+        const messages = [...(system ? [{ role: 'system', content: system }] : []), ...history, { role: 'user', content: prompt }];
         round.replies[contender.id] = '';
         try {
           await api.chatStream(
             findConnection(app, contender.connectionId),
-            { model: contender.model, messages, temperature: contender.temperature },
+            { model: contender.model, messages, temperature: arena.temperature, topP: arena.topP, contextLength: arena.contextLength },
             {
               signal: live.controller.signal,
               onDelta: (delta) => {
@@ -281,7 +303,7 @@ export function mountCompare(app, root) {
       arena.reveal ? 'Hide the scoreboard' : 'Reveal the scoreboard',
     );
 
-    if (!arena.reveal) {
+    if (!shown()) {
       fill(
         board,
         h('h2', null, 'Scoreboard'),
@@ -308,14 +330,14 @@ export function mountCompare(app, root) {
               null,
               h('th', { scope: 'row' }, row.name, h('span', { class: 'sub' }, contenders.find((c) => c.id === row.id)?.model ?? '')),
               h('td', { class: 'num' }, `${row.wins} of ${row.rounds}`),
-              h('td', { class: 'num' }, row.rounds ? `${Math.round(row.rate * 100)}%` : ''),
+              h('td', { class: 'num' }, row.rounds ? [h('span', { class: 'rate-bar', style: { '--share': `${Math.round(row.rate * 100)}%` } }), `${Math.round(row.rate * 100)}%`] : ''),
               h('td', { class: 'num' }, row.rounds ? `${Math.round(row.low * 100)} to ${Math.round(row.high * 100)}%` : ''),
             ),
           ),
         ),
       ),
       h('p', { class: 'field-hint' }, 'Likely range is a 95% Wilson interval. With few rounds it is wide, which is the honest answer: keep going before you trust a winner.'),
-      toggle,
+      arena.blind ? toggle : null,
     );
   }
 
@@ -362,12 +384,28 @@ export function mountCompare(app, root) {
     if (!arena.rounds.some((r) => r.winner)) return app.toast('Decide at least one round first.');
     const data = {
       exportedAt: new Date().toISOString(),
-      contenders: contenders.map(({ id, name, model, systemPrompt, temperature }) => ({ id, name, model, systemPrompt, temperature })),
+      shared: { systemPrompt: arena.systemPrompt, temperature: arena.temperature, topP: arena.topP, contextLength: arena.contextLength },
+      contenders: contenders.map(({ id, name, model, systemPrompt }) => ({ id, name, model, extraInstructions: systemPrompt })),
       standings: standings(contenders, arena.rounds),
       rounds: arena.rounds.filter((r) => r.winner).map((r) => ({ prompt: r.prompt, shownOrder: r.order.map(nameOf), winner: nameOf(r.winner), replies: Object.fromEntries(r.order.map((id) => [nameOf(id), r.replies[id] ?? ''])) })),
     };
     downloadFile('comparison-results.json', JSON.stringify(data, null, 2), 'application/json');
   }
+
+  /** Press A, B, C... to pick a reply when a round is ready and you are not typing. */
+  function onKey(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || live) return;
+    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select')) return;
+    const round = openRound();
+    const letter = event.key.length === 1 ? event.key.toUpperCase() : '';
+    const index = round ? 'ABCDEFGH'.indexOf(letter) : -1;
+    if (!letter || index === -1 || index >= round.order.length) return;
+    const id = round.order[index];
+    if (round.errors?.[id] || !(round.replies[id] ?? '').trim()) return;
+    event.preventDefault();
+    pick(round, letter);
+  }
+  document.addEventListener('keydown', onKey);
 
   fill(
     root,
@@ -411,6 +449,7 @@ export function mountCompare(app, root) {
   rounds.scrollTop = rounds.scrollHeight;
 
   return () => {
+    document.removeEventListener('keydown', onKey);
     live?.controller.abort();
     if (frame) cancelAnimationFrame(frame);
   };

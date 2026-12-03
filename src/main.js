@@ -9,6 +9,7 @@ import { mountConnections } from './ui/connections.js';
 import { fill, h, icon } from './ui/dom.js';
 import { mountMaps } from './ui/maps.js';
 import { toast } from './ui/shared.js';
+import { openShortcuts } from './ui/shortcuts.js';
 import { mountTriggers } from './ui/triggers.js';
 import { mountWrite } from './ui/write.js';
 
@@ -22,6 +23,7 @@ const VIEWS = [
   { id: 'connections', label: 'Connections', mount: mountConnections, last: true },
 ];
 const THEMES = ['auto', 'light', 'dark'];
+const MODEL_LIST_TTL_MS = 20000;
 const THEME_LABELS = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 
 function browserStorage() {
@@ -51,6 +53,7 @@ async function start() {
   const store = createStore(storage ?? memoryStorage());
   const api = createApi();
   const modelLists = new Map();
+  const listeners = new Map();
   let liveCount = 0;
   let warnedFull = false;
   let dispose = null;
@@ -83,17 +86,29 @@ async function start() {
         }
       };
     },
-    /** Model names offered by a connection, fetched once and remembered until connections change. */
+    /**
+     * Model names offered by a connection. Remembered briefly, so several pickers on one
+     * screen share a request, yet a model installed a moment ago still shows up.
+     */
     models(connection) {
       const key = `${connection.id}|${connection.baseUrl}|${connection.viaProxy}`;
-      if (!modelLists.has(key)) {
-        const request = api.listModels(connection);
-        modelLists.set(key, request);
-        request.catch(() => modelLists.delete(key));
-      }
-      return modelLists.get(key);
+      const cached = modelLists.get(key);
+      if (cached && Date.now() - cached.at < MODEL_LIST_TTL_MS) return cached.request;
+      const request = api.listModels(connection);
+      modelLists.set(key, { request, at: Date.now() });
+      request.catch(() => modelLists.delete(key));
+      return request;
     },
     forgetModels: () => modelLists.clear(),
+    /** Listen for an app-wide event. Returns a function that stops listening. */
+    on(name, listener) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(listener);
+      return () => listeners.get(name).delete(listener);
+    },
+    emit(name) {
+      for (const listener of [...(listeners.get(name) ?? [])]) listener();
+    },
     notifyStorageFull() {
       if (warnedFull) return;
       warnedFull = true;
@@ -149,8 +164,20 @@ async function start() {
       navButtons.set(v.id, button);
       return v.last ? [h('div', { class: 'spacer' }), button] : button;
     }),
+    h('button', { type: 'button', class: 'shortcuts-button', title: 'Keyboard shortcuts (press ?)', onClick: openShortcuts }, icon('keys'), h('span', null, 'Shortcuts')),
     themeButton,
   );
+
+  document.addEventListener('keydown', (event) => {
+    const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, select');
+    if (event.key === '?' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      openShortcuts();
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[1-6]$/.test(event.code)) {
+      event.preventDefault();
+      navigate(VIEWS[Number(event.code.slice(5)) - 1].id);
+    }
+  });
 
   fill(document.getElementById('app'), h('div', { class: 'app' }, rail, h('main', { class: 'main' }, signal, view)));
   applyTheme();
