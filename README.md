@@ -4,6 +4,8 @@ A private AI studio for models you run yourself. Chat, ask questions about your 
 
 It runs in your browser and talks only to the model servers you choose. There are no accounts, no analytics and no outside scripts. If your model runs on your own machine, nothing you type leaves it unless you switch on web search.
 
+GlobalBoost Studio is made by [GlobalBoost](https://globalboost.ai), the team behind the GlobalBoost blockchain, Boostr and Blockchain Week - UNGA Edition. Use it at [studio.globalboost.ai](https://studio.globalboost.ai) or run it yourself as described below.
+
 ![The Compare tool showing three anonymous replies labeled A, B and C](docs/images/compare.png)
 
 ## What is inside

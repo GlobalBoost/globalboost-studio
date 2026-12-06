@@ -1,6 +1,6 @@
 {
   "name": "globalboost-studio",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A private AI studio for models you run yourself: chat, blind comparison, two-option writing, triggers and belief maps.",
   "license": "MIT",
   "type": "module",

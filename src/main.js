@@ -166,6 +166,13 @@ async function start() {
     }),
     h('button', { type: 'button', class: 'shortcuts-button', title: 'Keyboard shortcuts (press ?)', onClick: openShortcuts }, icon('keys'), h('span', null, 'Shortcuts')),
     themeButton,
+    // Plain links to the rest of GlobalBoost. They open in a new tab and load nothing into the studio.
+    h(
+      'div',
+      { class: 'rail-links' },
+      h('a', { href: 'https://globalboost.ai', target: '_blank', rel: 'noopener noreferrer', title: 'GlobalBoost: the chain, Boostr, Connect and the events' }, 'GlobalBoost.ai'),
+      h('a', { href: 'https://github.com/GlobalBoost/globalboost-studio', target: '_blank', rel: 'noopener noreferrer', title: 'Source code, MIT license' }, 'Source'),
+    ),
   );
 
   document.addEventListener('keydown', (event) => {

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1
+
+The studio now looks like the rest of GlobalBoost. Nothing about how it works has changed,
+and nothing new is loaded from the network.
+
+- The colors match GlobalBoost.ai: ink and fog neutrals with one amber accent for the
+  primary action, the open tool, and a model that is writing. In light mode the strong
+  control color is ink; in dark mode it is amber, so contrast holds either way
+- The wordmark, the big letters in Compare, the scoreboard and the headings use the same
+  heavy, tight sans as the website, from the fonts already on your device. The writing
+  page keeps its serif
+- Links are ink with an amber underline, as on the website
+- Two small links at the bottom of the tool rail go to GlobalBoost.ai and to the source on
+  GitHub. They open in a new tab and send no referrer
+- The icon is now the ink square with the amber bar
+
 ## 0.2.0
 
 Tools, documents and a much easier start. Chats and settings from 0.1 carry over.
