@@ -489,7 +489,7 @@ Values outside the allowed ranges are replaced with defaults.
   so far, 40 per second.", the tool step in progress, "Reading report.pdf", or "Waiting
   for your OK on the step above." The amber dot means work is in progress.
 - **Shortcuts.** The "Shortcuts" button, or the `?` key, lists every shortcut. `Alt`+`1`
-  to `6` switches tools, `Esc` stops a reply, and `A`, `B`, `C` pick in Compare.
+  to `7` switches tools, `Esc` stops a reply, and `A`, `B`, `C` pick in Compare.
 
 ## What is stored in the browser
 
@@ -502,7 +502,8 @@ Everything is in the browser's local storage under keys that start with `gbstudi
 | `chatPrefs` | the open chat and the defaults for new chats |
 | `contenders`, `arena` | the Compare lineup, then its rounds and shared settings |
 | `toolPrefs` | `engine`, `searxngUrl`, `askBeforeSearch`, `askBeforeWrite` |
-| `settings` | theme and the tool that was last open |
+| `settings` | theme, the tool that was last open, and `welcomeSeen` once the first-visit welcome was dismissed |
+| `rooms` | Boostr rooms (preview): id, name, kind (`public` or `private`), topic, invite code, members, posts, and whether it was created here |
 | `writer`, `triggers`, `triggerPrefs`, `survey`, `surveyRuns` | as in 0.1 |
 
 Chats made in 0.1 are converted when Chat is first opened. The old shared settings become

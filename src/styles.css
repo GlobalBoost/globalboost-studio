@@ -239,12 +239,15 @@ textarea.code { font-family: var(--font-code); font-size: 13px; }
 .lede { max-width: var(--measure); color: var(--muted); }
 .section-title { margin-top: 14px; font-size: 16px; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.demo-notice { max-width: var(--measure); padding: 8px 12px; border-left: 3px solid var(--signal); background: var(--surface); font-size: 13.5px; }
+/* The demo-model note: hard to miss, with the way to a real model right next to it. */
+.demo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; max-width: none; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-left: 4px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); font-size: 13.5px; }
+.demo-notice p { flex: 1 1 28ch; margin: 0; }
+.demo-notice strong { color: var(--ink); }
 
 .blank { margin: auto; max-width: 46ch; padding: 32px 0; text-align: left; }
 .blank h2 { margin-bottom: 8px; font: 700 26px/1.15 var(--font-display); letter-spacing: -0.02em; }
 .blank p { color: var(--muted); margin-bottom: 8px; }
-.blank .demo-notice { margin-top: 14px; }
+.blank .tips { margin-top: 16px; }
 
 .empty { color: var(--muted); font-style: italic; }
 .waiting { color: var(--muted); }
@@ -446,8 +449,17 @@ progress { width: 100%; height: 6px; accent-color: var(--signal); }
 .prompt-preview { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); white-space: pre-wrap; font-size: 13px; max-width: var(--measure); }
 .activity { list-style: none; display: grid; gap: 3px; font-size: 13.5px; }
 .activity time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.privacy { font-size: 13.5px; padding-left: 10px; border-left: 3px solid var(--ok); }
-.privacy.remote { border-left-color: var(--signal); }
+/* Where messages go. The line is the full sentence; the badge is the short form next to a picker. */
+.privacy { max-width: none; padding: 8px 12px; border-left: 3px solid var(--ok); border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, var(--ok) 9%, var(--surface)); font-size: 13.5px; }
+.privacy strong { color: var(--ink); }
+.privacy.remote { border-left-color: var(--signal); background: color-mix(in srgb, var(--signal) 12%, var(--surface)); }
+.privacy-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.privacy-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.privacy-badge.demo i { background: var(--muted); }
+.privacy-badge.remote i { background: var(--signal); }
+.toolbar .badge-slot { display: inline-flex; align-items: center; }
+.chat-notices { display: grid; gap: 8px; margin-bottom: 4px; }
+.chat-notices:empty { display: none; }
 .connection.demo { background: none; border-style: dashed; color: var(--muted); }
 .about { margin-top: 10px; font-size: 13px; color: var(--muted); }
 
@@ -526,6 +538,62 @@ dialog.shortcuts h3 { margin: 14px 0 2px; font-size: 13px; color: var(--muted); 
 dialog.shortcuts th { width: 11.5em; font-weight: 400; white-space: nowrap; }
 dialog.shortcuts form { margin-top: 16px; text-align: right; }
 
+/* ---------- welcome ---------- */
+
+dialog.welcome { position: relative; width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 28px 30px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--ink); }
+dialog.welcome::backdrop { background: rgb(0 0 0 / 0.5); }
+.welcome-brand { margin-bottom: 16px; line-height: 1; }
+.welcome-brand b { display: block; font: 800 12px/1 var(--font-display); letter-spacing: -0.02em; }
+.welcome-brand span { display: block; margin-top: 3px; font: 800 20px/1 var(--font-display); letter-spacing: -0.03em; color: var(--petrol); }
+.welcome-brand::after { content: ""; display: block; width: 26px; height: 4px; margin-top: 8px; background: var(--accent); }
+dialog.welcome h2 { margin-bottom: 10px; font: 800 30px/1.1 var(--font-display); letter-spacing: -0.03em; }
+dialog.welcome > p { color: var(--muted); }
+dialog.welcome .welcome-lead { color: var(--ink); font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 16px; }
+.welcome-actions button { padding: 10px 18px; font-weight: 600; }
+dialog.welcome .welcome-foot { margin-top: 14px; font-size: 13px; }
+.welcome-close { position: absolute; top: 10px; right: 10px; padding: 2px 10px; font-size: 22px; line-height: 1.2; }
+
+/* "What you can do": a collapsible list of the tools, used by the welcome and an empty chat. */
+.tips { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.tips summary { padding: 10px 14px; font-weight: 600; cursor: pointer; }
+.tips ul { display: grid; gap: 10px; padding: 2px 14px 14px; list-style: none; }
+.tips li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; }
+.tips li .icon { margin-top: 2px; color: var(--accent); }
+.tips li button.link { font-weight: 600; }
+.tips li p { margin: 1px 0 0; font-size: 13.5px; color: var(--muted); }
+
+/* ---------- rooms ---------- */
+
+.tool.rooms { grid-template-columns: minmax(0, 1fr); }
+.pill.boostr { background: var(--accent); color: var(--on-accent); }
+.rooms-intro { max-width: var(--measure); }
+.room-list { display: grid; gap: 10px; max-width: 760px; list-style: none; }
+.room-list > li.field-hint { padding: 4px 0; }
+.room-card { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.room-card.joined { border-left: 3px solid var(--accent); }
+.room-card h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.room-card p { margin: 2px 0 0; font-size: 13.5px; }
+.room-kind { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--panel); color: var(--muted); }
+.room-form, .join-form { display: grid; gap: 12px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.room-form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.join-form .inline input { flex: 1; }
+.room-open { display: grid; gap: 12px; max-width: 760px; }
+.room-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.room-head h2 { font: 700 24px/1.15 var(--font-display); letter-spacing: -0.02em; }
+.room-head .pill { margin-left: 0; }
+.invite { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.invite-code { display: block; font-size: 22px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink); }
+.invite .field-hint { flex-basis: 100%; }
+.room-members { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.room-members li { padding: 2px 10px; border-radius: 999px; background: var(--petrol-wash); font-size: 13px; }
+.room-members li.field-hint { padding: 0; background: none; }
+.room-board { display: grid; gap: 8px; list-style: none; }
+.room-board li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.room-board li.field-hint { border: 0; background: none; padding: 0; }
+.room-board li p { white-space: pre-wrap; }
+.room-post { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+
 /* ---------- toasts ---------- */
 
 .toasts { position: fixed; right: 18px; bottom: 18px; z-index: 10; display: grid; gap: 8px; justify-items: end; max-width: min(420px, calc(100vw - 36px)); }
@@ -551,6 +619,10 @@ dialog.shortcuts form { margin-top: 16px; text-align: right; }
   .stage { padding: 0 16px 14px; }
   .takes { grid-template-columns: minmax(0, 1fr); }
   .alternatives li { grid-template-columns: 7em 1fr 4em; }
+  .room-form-grid { grid-template-columns: 1fr; }
+  .room-post { grid-template-columns: minmax(0, 1fr); }
+  dialog.welcome { padding: 22px 20px 18px; }
+  dialog.welcome h2 { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

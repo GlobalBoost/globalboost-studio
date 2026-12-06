@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.0
+
+A welcome for first visits, clearer privacy signals, and the first version of Boostr rooms.
+Nothing new is loaded from the network; the only link out is to boostr.live, in a new tab,
+when you click it.
+
+**Welcome and tips**
+
+- First visit on a device: a welcome that says what the studio is and that it is private,
+  with "Try the demo" and "Connect your model". Dismissing it is remembered on the device.
+  "Show the welcome again" in the shortcuts list brings it back
+- "What you can do": a collapsible list of the tools, in the welcome and on an empty chat
+  (open until the first chat exists on the device)
+
+**Privacy, visibly**
+
+- A badge next to the model picker in Chat and on every connection card: Local & Private,
+  Demo, or Remote. The full sentence sits under the Chat toolbar and on the connection card
+- While the demo model is active, Chat, Write and Maps show a note with a button to Connections
+
+**Rooms (Boostr, preview)**
+
+- A Rooms tool in the rail. Public rooms anyone can join, with three starter rooms; private
+  rooms with an invite code and a link of the form #/rooms?join=CODE
+- Create, join, open, leave and delete rooms; each room has a member list and a board
+- Rooms live in this browser's storage on this device, like everything else. Live sharing
+  between people needs the Boostr relay, which comes next. Models are never part of a room:
+  each member keeps running their own, on their own machine
+- Rooms are included in backups and restores
+- `Alt`+`1` to `7` now switches between seven tools; Connections moved to `Alt`+`7`
+
 ## 0.2.1
 
 The studio now looks like the rest of GlobalBoost. Nothing about how it works has changed,

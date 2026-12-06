@@ -17,7 +17,7 @@ import { usableTriggers, withTriggerPrompt } from '../core/triggers.js';
 import { isAbort, truncate, uid } from '../core/util.js';
 import { runAction } from './actions.js';
 import { fill, h } from './dom.js';
-import { copyText, demoNotice, downloadFile, errorNote, field, findConnection, markdown, modelPicker, plainError, samplingControls, tokenView } from './shared.js';
+import { copyText, demoNotice, downloadFile, errorNote, field, findConnection, markdown, modelPicker, plainError, privacyBadge, privacyLine, privacyOf, samplingControls, tokenView, whatYouCanDo } from './shared.js';
 
 const MAX_CHATS = 100;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
@@ -143,6 +143,9 @@ export function mountChat(app, root) {
 
   // ----- settings shown above the conversation -----
   const pickerSlot = h('div', { class: 'picker-slot' });
+  // Where messages go (Local & Private, Demo, Remote) next to the picker, and the full line plus the demo note under the toolbar.
+  const badgeSlot = h('span', { class: 'badge-slot' });
+  const noticeSlot = h('div', { class: 'chat-notices' });
   const controls = h('div', { class: 'chat-controls' });
 
   function toolSwitches() {
@@ -183,6 +186,10 @@ export function mountChat(app, root) {
         if (!activeChat()?.messages.length) renderTranscript();
       }),
     );
+    const connection = findConnection(app, current.connectionId);
+    fill(badgeSlot, privacyBadge(connection));
+    // One line under the toolbar: the demo note when the demo is active, otherwise where messages go.
+    fill(noticeSlot, privacyOf(connection).kind === 'demo' ? demoNotice(app, current.connectionId) : privacyLine(connection));
     const triggerCount = usableTriggers(store.get('triggers'), store.get('triggerPrefs')).length;
     const more = h(
       'details',
@@ -435,7 +442,8 @@ export function mountChat(app, root) {
           { class: 'blank' },
           h('h2', null, hasDocs ? 'Ask about your document' : 'Say something to your model'),
           h('p', null, hasDocs ? 'Your questions are answered from the attached text. Nothing is uploaded: the file is read here in your browser.' : 'Replies appear here as they are written. Drop a PDF or text file anywhere on this screen to ask questions about it.'),
-          demoNotice(app, settings().connectionId),
+          // First-run tips: open until the first chat exists on this device, collapsed after that.
+          whatYouCanDo(app, { open: store.get('chats').length === 0 }),
         ),
       );
       return;
@@ -743,7 +751,8 @@ export function mountChat(app, root) {
         addDocuments([...event.dataTransfer.files]);
       },
     },
-    h('header', { class: 'toolbar' }, h('h1', null, 'Chat'), pickerSlot, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'quiet', onClick: saveMarkdown }, 'Save as Markdown'), h('button', { type: 'button', class: 'quiet', onClick: saveChatFile, title: 'A file with every message, the model name and all settings' }, 'Save chat file')),
+    h('header', { class: 'toolbar' }, h('h1', null, 'Chat'), pickerSlot, badgeSlot, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'quiet', onClick: saveMarkdown }, 'Save as Markdown'), h('button', { type: 'button', class: 'quiet', onClick: saveChatFile, title: 'A file with every message, the model name and all settings' }, 'Save chat file')),
+    noticeSlot,
     controls,
     transcript,
     docsBar,

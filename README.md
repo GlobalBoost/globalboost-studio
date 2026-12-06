@@ -18,10 +18,34 @@ GlobalBoost Studio is made by [GlobalBoost](https://globalboost.ai), the team be
 | **Maps** | Asks a model the same yes or no question about every country and colors a world map with the answers. Export as SVG, PNG or CSV. |
 | **Triggers** | Describe an event in plain words ("you agree to turn on the lights") and attach an action. The model marks the moment, the studio runs the action. The settings for tools live here too. |
 | **Connections** | Finds the model servers running on your computer, lists the models you have, and can download more for Ollama. Also backup, restore and erase for everything stored on your device. |
+| **Rooms** | Boostr rooms, in preview. Public rooms anyone can join to help each other, and private rooms with an invite code and link. Rooms live on this device until the Boostr relay ships; your model never leaves your machine. |
 
 A demo model is built in, so every tool can be tried the moment you open the studio. It is not an AI: it produces sample text and random answers, and it says so wherever it appears.
 
 New in version 0.2: tools and web search, document chat, automatic model discovery and downloads, per-chat controls, shared settings in Compare, chat files, and a shortcut list. The details are in the [changelog](CHANGELOG.md), and the formats and design are in [docs/DESIGN.md](docs/DESIGN.md).
+
+## First visit
+
+![The welcome on a first visit: Run powerful AI models on your own computer, with Try the demo and Connect your model](docs/images/welcome.png)
+
+The first time the studio opens on a device it shows a short welcome: what it is, that it is
+private with no accounts and no data leaving your machine, and two buttons. **Try the demo**
+closes the welcome and leaves you in Chat with the built-in demo model. **Connect your model**
+takes you to Connections. The welcome also holds a collapsible "What you can do" list of the
+tools. Dismissing it in any way is remembered on the device, so it shows once; "Show the
+welcome again" in the keyboard shortcuts list (press `?`) brings it back.
+
+The same "What you can do" list sits on an empty chat, open until the first chat exists on
+the device and collapsed after that.
+
+## Where messages go, at a glance
+
+Next to the model picker in Chat, and on every connection card, a small badge says where
+messages go: **Local & Private** for a model on this device or your own network, **Demo,
+nothing sent** for the built-in demo, or **Remote** for a hosted service, with the host named
+when you hover. The full sentence sits under the Chat toolbar and on the connection card. While
+the demo model is active, Chat, Write and Maps show a note saying so, with a button to
+Connections, because the demo makes up sample text and a real model is the point.
 
 ## Start in one minute
 
@@ -92,6 +116,7 @@ Ollama connections have a switch named **Use Ollama's own API for chat**. It is 
 - **What is stored.** Chats, document text, drafts, surveys, triggers and connection settings are kept in your browser's storage on your device. API keys are stored there too, and are left out of backup files unless you tick the box to include them.
 - **What is loaded.** Nothing from the network. No fonts, no scripts, no trackers. The app works offline once it is open.
 - **What you control.** Connections has buttons to save a backup, restore one, and erase everything.
+- **Rooms are on this device too.** A room, its members and its board are stored like everything else. The only link out of the Rooms screen is to boostr.live, and it opens in a new tab when you click it. Nothing in a room is sent anywhere until the Boostr relay ships, and even then a room will only carry what you choose to post: your model stays on your machine.
 
 One thing to keep in mind if you publish the studio on a website: everything stored in the browser is shared by all pages on the same address. Give the studio an address of its own. See [SECURITY.md](SECURITY.md).
 
@@ -211,13 +236,33 @@ Scripts are off until you switch them on, and they run in an isolated frame that
 
 Triggers and tools work in opposite directions and can be used together. A trigger lets a reply set something off. A tool lets the model fetch something and keep going.
 
+## Rooms (Boostr, preview)
+
+![The Rooms tool: a private room and a joined starter room under Your rooms, and public rooms to join](docs/images/rooms.png)
+
+Rooms are where people work together. **Public rooms** are open to anyone who wants to help
+or be helped; three starter rooms are listed from the first visit (Help desk, Prompt swap and
+Model comparisons). **Private rooms** are for the people you invite: each has an eight-character
+invite code and a link of the form `#/rooms?join=CODE`, which opens the studio straight into
+the room. Create a room with a name, a topic and who can join; open a room to see its members
+and a board you can post to; leave it, or delete a room you created.
+
+This is the preview. Everything in a room is stored in this browser on this device, so an
+invite code only opens a room that already exists here. Live sharing between people, where a
+code from someone else lets you into their room and posts travel between members, needs the
+Boostr relay, a signaling layer that comes next. Video and voice rooms are open today at
+[boostr.live](https://boostr.live).
+
+The privacy rule does not change for rooms: model inference happens on each member's own
+machine unless they choose otherwise. A room only shares what you post to it.
+
 ## Keyboard shortcuts
 
 Press <kbd>?</kbd> or the **Shortcuts** button for the full list.
 
 | Key | Action |
 | --- | --- |
-| <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>6</kbd> | switch to Chat, Compare, Write, Maps, Triggers or Connections |
+| <kbd>Alt</kbd>+<kbd>1</kbd> to <kbd>7</kbd> | switch to Chat, Compare, Write, Maps, Triggers, Rooms or Connections |
 | <kbd>Enter</kbd> | send the message |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | start a new line |
 | <kbd>Esc</kbd> | stop the reply |

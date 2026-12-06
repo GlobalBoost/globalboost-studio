@@ -8,9 +8,11 @@ import { mountCompare } from './ui/compare.js';
 import { mountConnections } from './ui/connections.js';
 import { fill, h, icon } from './ui/dom.js';
 import { mountMaps } from './ui/maps.js';
+import { mountRooms } from './ui/rooms.js';
 import { toast } from './ui/shared.js';
 import { openShortcuts } from './ui/shortcuts.js';
 import { mountTriggers } from './ui/triggers.js';
+import { showWelcome } from './ui/welcome.js';
 import { mountWrite } from './ui/write.js';
 
 
@@ -20,6 +22,7 @@ const VIEWS = [
   { id: 'write', label: 'Write', mount: mountWrite },
   { id: 'maps', label: 'Maps', mount: mountMaps },
   { id: 'triggers', label: 'Triggers', mount: mountTriggers },
+  { id: 'rooms', label: 'Rooms', mount: mountRooms },
   { id: 'connections', label: 'Connections', mount: mountConnections, last: true },
 ];
 const THEMES = ['auto', 'light', 'dark'];
@@ -133,7 +136,8 @@ async function start() {
       else button.removeAttribute('aria-current');
     }
     store.update('settings', (settings) => ({ ...settings, view: target.id }));
-    if (location.hash !== `#/${target.id}`) history.replaceState(null, '', `#/${target.id}`);
+    // Keep a query on the address, such as the join code in an invite link (#/rooms?join=CODE).
+    if (!location.hash.startsWith(`#/${target.id}`)) history.replaceState(null, '', `#/${target.id}`);
     document.title = `${target.label} | GlobalBoost Studio`;
     fill(view);
     dispose = target.mount(app, view) ?? null;
@@ -164,7 +168,7 @@ async function start() {
       navButtons.set(v.id, button);
       return v.last ? [h('div', { class: 'spacer' }), button] : button;
     }),
-    h('button', { type: 'button', class: 'shortcuts-button', title: 'Keyboard shortcuts (press ?)', onClick: openShortcuts }, icon('keys'), h('span', null, 'Shortcuts')),
+    h('button', { type: 'button', class: 'shortcuts-button', title: 'Keyboard shortcuts (press ?)', onClick: () => openShortcuts(app) }, icon('keys'), h('span', null, 'Shortcuts')),
     themeButton,
     // Plain links to the rest of GlobalBoost. They open in a new tab and load nothing into the studio.
     h(
@@ -179,8 +183,8 @@ async function start() {
     const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, select');
     if (event.key === '?' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      openShortcuts();
-    } else if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[1-6]$/.test(event.code)) {
+      openShortcuts(app);
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[1-7]$/.test(event.code)) {
       event.preventDefault();
       navigate(VIEWS[Number(event.code.slice(5)) - 1].id);
     }
@@ -191,9 +195,13 @@ async function start() {
 
   await findLocalServer(api);
 
-  const fromHash = () => location.hash.replace(/^#\/?/, '');
+  // The tool id is the part before any query, so #/rooms?join=CODE opens Rooms.
+  const fromHash = () => location.hash.replace(/^#\/?/, '').split('?')[0];
   window.addEventListener('hashchange', () => navigate(fromHash()));
   navigate(fromHash() || store.get('settings').view);
+
+  // First visit on this device: a short welcome, shown once. An invite link skips it so the room opens first.
+  if (!fromHash().startsWith('rooms')) showWelcome(app);
 
   if (!storage) toast('This browser is blocking storage for this page, so nothing will be remembered after you close it.', 'error');
 }

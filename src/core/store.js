@@ -3,6 +3,7 @@
 // notifications, and export and import.
 
 import { cleanSettings, defaultChatSettings } from './chatfile.js';
+import { sanitizeImportedRooms, withStarterRooms } from './rooms.js';
 import { sanitizeImportedTriggers } from './triggers.js';
 
 export const DEMO_CONNECTION_ID = 'demo';
@@ -14,7 +15,8 @@ export function defaults() {
     connections: [
       { id: DEMO_CONNECTION_ID, name: 'Demo model (simulated)', baseUrl: 'demo://local', apiKey: '', viaProxy: false },
     ],
-    settings: { theme: 'auto', view: 'chat' },
+    // welcomeSeen: the first-visit welcome has been dismissed on this device.
+    settings: { theme: 'auto', view: 'chat', welcomeSeen: false },
     chats: [],
     // Settings a new chat starts from, and which chat is open. Each chat keeps its own copy.
     chatPrefs: { activeChatId: null, defaults: defaultChatSettings() },
@@ -27,6 +29,8 @@ export function defaults() {
     triggerPrefs: { allowScripts: false },
     survey: { template: 'Does [country] have a coastline?', connectionId: DEMO_CONNECTION_ID, model: 'demo-brief', concurrency: 4, recordLean: false },
     surveyRuns: [],
+    // Boostr rooms (preview): public and private rooms, kept on this device. See core/rooms.js.
+    rooms: withStarterRooms([]),
   };
 }
 
@@ -107,6 +111,7 @@ export function createStore(storage, prefix = 'gbstudio:') {
       if (key === 'chats') value = value.filter((chat) => chat && Array.isArray(chat.messages)).map((chat) => ({ ...chat, settings: withToolsOff(cleanSettings(chat.settings)) }));
       if (key === 'toolPrefs') value = { ...base.toolPrefs, engine: value?.engine === 'searxng' ? 'searxng' : 'duckduckgo', searxngUrl: typeof value?.searxngUrl === 'string' ? value.searxngUrl : '', askBeforeSearch: Boolean(value?.askBeforeSearch), askBeforeWrite: true };
       if (key === 'connections') value = keepDemoConnection(value);
+      if (key === 'rooms') value = sanitizeImportedRooms(value);
       set(key, value);
       restored.push(key);
     }

@@ -1,9 +1,9 @@
 // Interface pieces used by more than one screen.
 
-import { isDemo } from '../core/api.js';
+import { isDemo, isLocalAddress, normalizeBaseUrl } from '../core/api.js';
 import { confidenceBand, entropyBits, toProbability } from '../core/logprobs.js';
 import { parseMarkdown } from '../core/markdown.js';
-import { fill, h } from './dom.js';
+import { fill, h, icon } from './dom.js';
 
 /** Show a short message at the bottom of the screen. */
 export function toast(message, kind = 'info') {
@@ -235,10 +235,80 @@ export function samplingControls(values, onChange) {
 export function demoNotice(app, connectionId) {
   if (!isDemo(findConnection(app, connectionId))) return null;
   return h(
-    'p',
-    { class: 'demo-notice' },
-    'You are using the demo model. It produces sample text and random answers, not real ones. ',
-    h('button', { class: 'link', type: 'button', onClick: () => app.navigate('connections') }, 'Connect your own model'),
+    'div',
+    { class: 'demo-notice', role: 'note' },
+    h('p', null, h('strong', null, 'You’re using the demo model (sample text only).'), ' Connect a real local model to unlock full power and privacy.'),
+    h('button', { class: 'primary', type: 'button', onClick: () => app.navigate('connections') }, 'Connect a model'),
+  );
+}
+
+/**
+ * Where a connection sends messages: nowhere (demo), this device or the local network, or a
+ * remote server. Used for the privacy badge and the privacy line.
+ * @returns {{kind: 'demo'|'local'|'remote', host: string}}
+ */
+export function privacyOf(connection) {
+  if (!connection || isDemo(connection)) return { kind: 'demo', host: '' };
+  const url = normalizeBaseUrl(connection.baseUrl);
+  let host = '';
+  try {
+    host = new URL(url).host;
+  } catch {
+    // An address that is not valid yet. Treated as local until it is fixed.
+  }
+  return { kind: !url || isLocalAddress(url) ? 'local' : 'remote', host };
+}
+
+/** A small pill that says where messages go: "Local & Private", "Demo" or "Remote". */
+export function privacyBadge(connection) {
+  const { kind, host } = privacyOf(connection);
+  const label = kind === 'remote' ? 'Remote' : kind === 'demo' ? 'Demo, nothing sent' : 'Local & Private';
+  const title = kind === 'remote' ? `Messages leave your device and go to ${host || 'that server'}.` : kind === 'demo' ? 'The demo model sends nothing anywhere.' : 'On this device or your own network. Messages stay with you.';
+  return h('span', { class: ['privacy-badge', kind], title }, h('i', { 'aria-hidden': 'true' }), label);
+}
+
+/** The full sentence behind the badge, as a line with a colored edge. */
+export function privacyLine(connection) {
+  const { kind, host } = privacyOf(connection);
+  if (kind === 'remote') return h('p', { class: 'privacy remote' }, h('strong', null, 'Remote.'), ` Messages sent through this connection leave your device and go to ${host || 'that server'}.`);
+  if (kind === 'demo') return h('p', { class: 'privacy local' }, h('strong', null, 'Local & Private.'), ' The demo model runs inside this page and sends nothing anywhere.');
+  return h('p', { class: 'privacy local' }, h('strong', null, 'Local & Private.'), ' On this device or your own network. Messages stay with you.');
+}
+
+/** The things the studio can do, as a short list. Shown in the welcome and on an empty chat. */
+export const HIGHLIGHTS = [
+  ['chat', 'Private local chat', 'Talk to a model on your own machine. Nothing you type leaves it.'],
+  ['compare', 'Blind model comparison', 'Several models answer the same message as A, B and C. You pick the best before you see the names.'],
+  ['write', 'Two-option writing', 'Two versions of the next paragraph at a time, chosen with the arrow keys.'],
+  ['documents', 'Document questions', 'Attach a PDF or text file and ask about it. The file is read here in your browser and stays local.'],
+  ['maps', 'World belief maps', 'Ask one yes or no question about every country and see the answers on a map.'],
+  ['tools', 'Tools', 'Web search and files in one folder, when you run the local server. You are asked before anything is written.'],
+  ['rooms', 'Boostr rooms', 'Public rooms where people join to help each other, and private rooms for the people you invite. Every member keeps their own model on their own machine.'],
+];
+
+/**
+ * A collapsible "What you can do" list.
+ * @param {object} app
+ * @param {{open?: boolean, heading?: string}} [options]
+ */
+export function whatYouCanDo(app, { open = false, heading = 'What you can do' } = {}) {
+  const go = (view) => () => app.navigate(view);
+  return h(
+    'details',
+    { class: 'tips', open: open || undefined },
+    h('summary', null, heading),
+    h(
+      'ul',
+      null,
+      HIGHLIGHTS.map(([view, title, text]) =>
+        h(
+          'li',
+          null,
+          icon(view === 'documents' ? 'chat' : view === 'tools' ? 'triggers' : view, 18),
+          h('div', null, h('button', { type: 'button', class: 'link', onClick: go(view === 'documents' ? 'chat' : view === 'tools' ? 'triggers' : view) }, title), h('p', null, text)),
+        ),
+      ),
+    ),
   );
 }
 

@@ -2,12 +2,12 @@
 // This screen also finds model servers running on this computer, shows which models are
 // installed, downloads more through Ollama, and holds backup, restore and erase.
 
-import { PRESETS, isDemo, isLocalAddress, normalizeBaseUrl, usesOllamaApi } from '../core/api.js';
+import { PRESETS, isDemo, normalizeBaseUrl, usesOllamaApi } from '../core/api.js';
 import { formatBytes, isInstalled } from '../core/ollama.js';
 import { isAbort, uid } from '../core/util.js';
 import { RECOMMENDED_MODELS } from '../data/recommended-models.js';
 import { fill, h } from './dom.js';
-import { copyText, downloadFile, errorNote, field } from './shared.js';
+import { copyText, downloadFile, errorNote, field, privacyBadge, privacyLine } from './shared.js';
 
 const WATCH_INTERVAL_MS = 5000;
 const WATCH_FOR_MS = 20 * 60 * 1000;
@@ -62,13 +62,6 @@ export function mountConnections(app, root) {
     app.forgetModels();
     app.emit('models-changed');
   };
-  const hostOf = (url) => {
-    try {
-      return new URL(url).host;
-    } catch {
-      return '';
-    }
-  };
   const known = (baseUrl) => connections.some((c) => normalizeBaseUrl(c.baseUrl) === normalizeBaseUrl(baseUrl));
 
   // ----- servers found on this computer -----
@@ -119,11 +112,10 @@ export function mountConnections(app, root) {
   // ----- one connection -----
   const list = h('div', { class: 'connection-list' });
 
+  // Where this connection sends messages, in one visible line (shared with Chat).
   function privacyNote(connection) {
-    const url = normalizeBaseUrl(connection.baseUrl);
-    if (!url) return null;
-    if (isLocalAddress(url)) return h('p', { class: 'privacy local' }, 'On this device or your own network. Messages stay with you.');
-    return h('p', { class: 'privacy remote' }, `Messages sent through this connection leave your device and go to ${hostOf(url) || 'that server'}.`);
+    if (!normalizeBaseUrl(connection.baseUrl)) return null;
+    return privacyLine(connection);
   }
 
   function mixedContentNote(connection) {
@@ -137,7 +129,7 @@ export function mountConnections(app, root) {
       return h(
         'fieldset',
         { class: 'connection demo' },
-        h('legend', null, connection.name),
+        h('legend', null, connection.name, ' ', privacyBadge(connection)),
         h('p', null, 'A stand-in that ships with the studio so every tool can be tried straight away. It is not an AI model: its text is canned and its yes or no answers are random. Nothing is sent anywhere.'),
       );
     }
@@ -302,7 +294,7 @@ export function mountConnections(app, root) {
     return h(
       'fieldset',
       { class: 'connection' },
-      h('legend', null, connection.name || 'Connection'),
+      h('legend', null, connection.name || 'Connection', ' ', privacyBadge(connection)),
       h(
         'div',
         { class: 'connection-grid' },
