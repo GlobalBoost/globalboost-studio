@@ -15,6 +15,7 @@ and nothing new is loaded from the network.
 - Two small links at the bottom of the tool rail go to GlobalBoost.ai and to the source on
   GitHub. They open in a new tab and send no referrer
 - The icon is now the ink square with the amber bar
+- All ten screenshots in the README regenerated in the new look
 
 ## 0.2.0
 
